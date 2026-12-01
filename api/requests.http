@@ -1,0 +1,128 @@
+# Open in VS Code with the "REST Client" extension and click "Send Request".
+# Start the API first (npm run start:dev) and seed the database (npx prisma db seed).
+@api = http://localhost:3000
+
+### ---------------------------------------------------------------- products
+### List the shop products (what the Vue shop page asks for)
+GET {{api}}/products?isAvailable=true
+
+### Filter and search
+GET {{api}}/products?category=BOUQUET&search=rose
+
+### One product
+GET {{api}}/products/3
+
+### Create a product
+POST {{api}}/products
+Content-Type: application/json
+
+{
+  "name": "Orchid Pot",
+  "price": 12.5,
+  "category": "ADD_ON",
+  "materials": ["Orchid", "Ceramic pot"]
+}
+
+### Invalid: expect 400 with one message per problem
+POST {{api}}/products
+Content-Type: application/json
+
+{ "name": "A", "price": 0, "category": "TREE", "id": 99 }
+
+### Change one field
+PATCH {{api}}/products/9
+Content-Type: application/json
+
+{ "price": 1.75 }
+
+### Delete a product nobody ordered: expect 204
+DELETE {{api}}/products/7
+
+### Delete a product that is in an order: expect 409
+DELETE {{api}}/products/1
+
+### ------------------------------------------------------------------- users
+### List users (no password or hash in the answer)
+GET {{api}}/users
+
+### Register: expect 201, role CUSTOMER, email in lower case
+POST {{api}}/users
+Content-Type: application/json
+
+{ "email": "Lina@Flower.Test", "password": "lina-pass-1", "fullName": "Lina Heng" }
+
+### Same email again: expect 409
+POST {{api}}/users
+Content-Type: application/json
+
+{ "email": "lina@flower.test", "password": "another-pass-1", "fullName": "Lina Two" }
+
+### A client cannot choose its role: expect 400
+POST {{api}}/users
+Content-Type: application/json
+
+{ "email": "evil@flower.test", "password": "evil-pass-123", "fullName": "Evil", "role": "ADMIN" }
+
+### Delete a user who has orders: expect 409
+DELETE {{api}}/users/2
+
+### ------------------------------------------------------------------ orders
+### All orders with their items, earliest scheduled first
+GET {{api}}/orders
+
+### Orders of one customer
+GET {{api}}/orders?userId=2
+
+### Place an order: expect 201 and a totalPrice calculated by the server
+# bouquet 24.00 + navy ribbon 1.50 + premium card 2.50 = 28.00 x 2, plus a stem 3.00 x 3 = 65.00
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "userId": 2,
+  "deliveryMethod": "DELIVERY",
+  "deliveryAddress": "12 Street 240, Phnom Penh",
+  "scheduledTime": "{{$datetime iso8601 3 d}}",
+  "items": [
+    { "productId": 1, "quantity": 2, "wrappingColor": "Lavender", "ribbonColor": "Navy", "cardType": "PREMIUM", "customNote": "Happy birthday!" },
+    { "productId": 6, "quantity": 3 }
+  ]
+}
+
+### A client cannot send its own price: expect 400
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "userId": 2,
+  "deliveryMethod": "PICKUP",
+  "scheduledTime": "{{$datetime iso8601 3 d}}",
+  "totalPrice": 1,
+  "items": [{ "productId": 1, "quantity": 1 }]
+}
+
+### Unknown product: expect 404 and no order created
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "userId": 2,
+  "deliveryMethod": "PICKUP",
+  "scheduledTime": "{{$datetime iso8601 3 d}}",
+  "items": [{ "productId": 99, "quantity": 1 }]
+}
+
+### Admin moves order 4 forward: PENDING to PREPARING (200)
+PATCH {{api}}/orders/4
+Content-Type: application/json
+
+{ "status": "PREPARING" }
+
+### Skipping a step: expect 409 (PREPARING cannot become COMPLETED)
+PATCH {{api}}/orders/4
+Content-Type: application/json
+
+{ "status": "COMPLETED" }
+
+### Delete an order: expect 204, its items go too
+DELETE {{api}}/orders/1

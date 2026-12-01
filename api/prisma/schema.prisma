@@ -1,0 +1,105 @@
+// The database design for Petal (handmade flower shop). It follows docs/erd.md.
+// After changing this file run: npx prisma migrate dev --name <what-changed>
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// These enums must match the lists in src/common/enums.ts (the DTOs use those lists).
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum Category {
+  BOUQUET
+  SINGLE_STEM
+  ADD_ON
+}
+
+enum OrderStatus {
+  PENDING
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum DeliveryMethod {
+  PICKUP
+  DELIVERY
+}
+
+enum CardType {
+  NONE
+  STANDARD
+  PREMIUM
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique // always stored in lower case
+  passwordHash String // an Argon2 hash, never the password itself
+  fullName     String   @db.VarChar(100)
+  role         Role     @default(CUSTOMER)
+  createdAt    DateTime @default(now())
+  orders       Order[] // 1-N: one user places many orders
+}
+
+model Product {
+  id          Int         @id @default(autoincrement())
+  name        String      @db.VarChar(100)
+  description String      @default("") @db.VarChar(500)
+  price       Decimal     @db.Decimal(8, 2) // money is never a Float
+  category    Category
+  imageUrl    String      @default("") @db.VarChar(500)
+  materials   String[] // a list of text, stored as a PostgreSQL text[]
+  isAvailable Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  orderItems  OrderItem[]
+
+  @@index([category])
+}
+
+model Order {
+  id              Int            @id @default(autoincrement())
+  userId          Int
+  // Restrict: a user who still has orders cannot be deleted (the API answers 409)
+  user            User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  status          OrderStatus    @default(PENDING)
+  deliveryMethod  DeliveryMethod
+  deliveryAddress String?        @db.VarChar(200) // only for DELIVERY
+  scheduledTime   DateTime
+  totalPrice      Decimal        @db.Decimal(10, 2) // calculated by the server
+  createdAt       DateTime       @default(now())
+  orderItems      OrderItem[]
+
+  @@index([userId])
+  @@index([scheduledTime])
+}
+
+// The join table of the N-N relation between Order and Product. It is a model of its
+// own because the relation carries data: how many, at what price, how it is customised.
+model OrderItem {
+  id            Int      @id @default(autoincrement())
+  orderId       Int
+  // Cascade: when an order is deleted, its items are deleted too
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId     Int
+  // Restrict: a product that was ordered cannot be deleted (the API answers 409)
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity      Int
+  unitPrice     Decimal  @db.Decimal(8, 2) // price when ordered, so later price changes do not rewrite history
+  wrappingColor String   @default("-") @db.VarChar(30) // "-" means not applicable
+  ribbonColor   String   @default("-") @db.VarChar(30)
+  cardType      CardType @default(NONE)
+  customNote    String   @default("") @db.VarChar(250)
+
+  @@index([orderId])
+  @@index([productId])
+}
