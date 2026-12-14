@@ -6,6 +6,7 @@ import { useOrdersStore } from '../stores/orders'
 import { useProductsStore } from '../stores/products'
 import { useSessionStore } from '../stores/session'
 import { validateCheckout } from '../validation'
+import { toOrderInput } from '../checkout'
 import type { DeliveryMethod } from '../types'
 
 const cart = useCartStore()
@@ -33,18 +34,11 @@ onMounted(() => {
 async function placeOrder() {
   submitted.value = true
   serverError.value = null
-  if (Object.keys(errors.value).length > 0 || !session.user) return
+  if (Object.keys(errors.value).length > 0 || !session.isLoggedIn) return
   pending.value = true
   try {
-    await orders.place(
-      {
-        userId: session.user.id,
-        deliveryMethod: form.deliveryMethod,
-        scheduledTime: form.scheduledTime,
-        totalPrice: cart.total,
-      },
-      cart.lines,
-    )
+    // The order belongs to the logged-in user (from the token); the server calculates the price
+    await orders.place(toOrderInput(form, cart.lines))
     cart.clear()
     await router.push({ name: 'my-orders' })
   } catch (e) {
@@ -103,6 +97,7 @@ async function placeOrder() {
       <p class="total">
         Total <strong>${{ cart.total.toFixed(2) }}</strong>
       </p>
+      <p class="muted small">The shop confirms the final price when you place the order.</p>
       <p v-if="serverError" class="error" role="alert">{{ serverError }}</p>
       <button class="btn btn-primary" type="submit" :disabled="pending">
         {{ pending ? 'Placing order…' : 'Place order' }}

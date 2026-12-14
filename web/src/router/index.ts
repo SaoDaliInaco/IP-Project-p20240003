@@ -5,6 +5,7 @@ declare module 'vue-router' {
   interface RouteMeta {
     requiresAuth?: boolean
     adminOnly?: boolean
+    customerOnly?: boolean
     title?: string
   }
 }
@@ -41,13 +42,13 @@ const router = createRouter({
       path: '/cart',
       name: 'cart',
       component: () => import('../pages/CartPage.vue'),
-      meta: { requiresAuth: true, title: 'Cart & checkout' },
+      meta: { requiresAuth: true, customerOnly: true, title: 'Cart & checkout' },
     },
     {
       path: '/my-orders',
       name: 'my-orders',
       component: () => import('../pages/MyOrdersPage.vue'),
-      meta: { requiresAuth: true, title: 'My orders' },
+      meta: { requiresAuth: true, customerOnly: true, title: 'My orders' },
     },
     {
       path: '/admin/orders',
@@ -65,14 +66,23 @@ const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
 })
 
-router.beforeEach((to) => {
+// The guards are for the user (no page they cannot use). They are NOT security:
+// anyone can call the API directly, so the API checks the token, role and owner again.
+router.beforeEach(async (to) => {
   const session = useSessionStore()
+  // After a reload we only have the token: ask the API who it belongs to (401 -> logged out)
+  await session.restore()
   if (to.meta.requiresAuth && !session.isLoggedIn) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
   if (to.meta.adminOnly && !session.isAdmin) {
     return { name: 'home', query: { denied: '1' } }
   }
+  // The admin manages orders; the cart and "my orders" are for customers
+  if (to.meta.customerOnly && !session.isCustomer) {
+    return { name: 'admin-orders' }
+  }
+  if (to.name === 'login' && session.isLoggedIn) return { name: 'home' }
   return true
 })
 

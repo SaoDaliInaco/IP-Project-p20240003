@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,6 +12,8 @@ import { CreateOrderDto } from './dto/create-order.dto.js';
 import { UpdateOrderDto } from './dto/update-order.dto.js';
 import { ListOrdersQuery } from './dto/list-orders.query.js';
 import { NEXT_STATUSES } from './order-status.js';
+import type { AuthUser } from '../auth/auth-user.js';
+import { assertOwnerOrAdmin } from '../auth/roles.js';
 import { fromCents, toCents, unitPriceCents } from './pricing.js';
 
 // Every order is returned together with its items, like the Vue app expects.
@@ -53,13 +56,25 @@ export class OrdersService {
     return toOrderView(order);
   }
 
+  // 404 first (the order does not exist), then 403 (it is not yours).
+  async findOneFor(id: number, caller: AuthUser) {
+    const order = await this.findOne(id);
+    assertOwnerOrAdmin(
+      caller,
+      order.userId,
+      'You can only see your own orders',
+    );
+    return order;
+  }
+
   // Checks everything first, then creates the order and all its items in ONE database
   // operation: either the whole order exists, or nothing does.
-  async create(dto: CreateOrderDto) {
+  // The owner is always the logged-in user: the client cannot place an order for someone else.
+  async create(dto: CreateOrderDto, caller: AuthUser) {
     const user = await this.prisma.user.findUnique({
-      where: { id: dto.userId },
+      where: { id: caller.id },
     });
-    if (!user) throw new NotFoundException(`User ${dto.userId} not found`);
+    if (!user) throw new NotFoundException(`User ${caller.id} not found`);
 
     const scheduledTime = new Date(dto.scheduledTime);
     if (scheduledTime.getTime() <= Date.now()) {
@@ -129,8 +144,19 @@ export class OrdersService {
     return toOrderView(order);
   }
 
-  async update(id: number, dto: UpdateOrderDto) {
+  async update(id: number, dto: UpdateOrderDto, caller: AuthUser) {
     const order = await this.findOne(id);
+    if (caller.role !== 'ADMIN') {
+      assertOwnerOrAdmin(
+        caller,
+        order.userId,
+        'You can only change your own orders',
+      );
+      // A customer may only cancel; preparing and completing is the shop's job
+      if (dto.status !== 'CANCELLED') {
+        throw new ForbiddenException('Customers can only cancel an order');
+      }
+    }
     if (!NEXT_STATUSES[order.status].includes(dto.status)) {
       const allowed =
         NEXT_STATUSES[order.status].join(', ') || 'none (final status)';

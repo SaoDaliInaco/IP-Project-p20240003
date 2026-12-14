@@ -482,12 +482,24 @@ small.error {
   height: 9px;
   background: var(--blush-100);
 }
-.sk-w-20 { width: 20%; }
-.sk-w-30 { width: 30%; }
-.sk-w-40 { width: 40%; }
-.sk-w-60 { width: 60%; }
-.sk-w-70 { width: 70%; }
-.sk-w-90 { width: 90%; }
+.sk-w-20 {
+  width: 20%;
+}
+.sk-w-30 {
+  width: 30%;
+}
+.sk-w-40 {
+  width: 40%;
+}
+.sk-w-60 {
+  width: 60%;
+}
+.sk-w-70 {
+  width: 70%;
+}
+.sk-w-90 {
+  width: 90%;
+}
 @keyframes sk-pulse {
   0%,
   100% {
@@ -519,4 +531,9 @@ small.error {
   .hide-sm {
     display: none;
   }
+}
+
+/* M3: two actions side by side on an order card (Mark as / Cancel) */
+.order .btn + .btn {
+  margin-left: 0.5rem;
 }

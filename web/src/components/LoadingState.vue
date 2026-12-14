@@ -21,7 +21,12 @@ const count = computed(() => {
     <p class="loading-sub">Just a moment while we set up the shop.</p>
 
     <div v-if="variant === 'list'" class="sk-list" aria-hidden="true">
-      <div v-for="n in count" :key="n" class="card sk-row" :style="{ animationDelay: `${n * 0.12}s` }">
+      <div
+        v-for="n in count"
+        :key="n"
+        class="card sk-row"
+        :style="{ animationDelay: `${n * 0.12}s` }"
+      >
         <div class="sk-bar sk-w-40"></div>
         <div class="sk-bar sk-light sk-w-60"></div>
         <div class="sk-bar sk-w-20"></div>

@@ -1,63 +1,76 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
-import { usersApi } from '../api/users'
-import { ApiError } from '../api/http'
-import type { DbUser, User } from '../types'
+import { authApi } from '../api/auth'
+import { setAuthToken, setUnauthorizedHandler } from '../api/http'
+import type { User } from '../types'
 
-const KEY = 'flower-session'
+// M3: the session is a JWT from POST /auth/login, kept in localStorage so a page reload
+// does not log the user out. Trade-off (CSRF vs XSS): see docs/m3-explain.md.
+// Only this store reads or writes the token; only api/http.ts sends it.
+const TOKEN_KEY = 'petal-token'
 
-function load(): User | null {
+function readToken(): string | null {
   try {
-    const raw = localStorage.getItem(KEY)
-    return raw ? (JSON.parse(raw) as User) : null
+    return localStorage.getItem(TOKEN_KEY)
   } catch {
     return null
   }
 }
 
-function toUser(row: DbUser): User {
-  const { password: _password, ...user } = row
-  return user
-}
-
 export const useSessionStore = defineStore('session', () => {
-  const user = ref<User | null>(load())
-  const isLoggedIn = computed(() => user.value !== null)
-  const isAdmin = computed(() => user.value?.role === 'ADMIN')
+  const token = ref<string | null>(readToken())
+  const user = ref<User | null>(null)
+  setAuthToken(token.value)
 
-  function setUser(next: User | null) {
-    user.value = next
+  const isLoggedIn = computed(() => token.value !== null)
+  const isAdmin = computed(() => user.value?.role === 'ADMIN')
+  const isCustomer = computed(() => user.value?.role === 'CUSTOMER')
+
+  function setToken(value: string | null) {
+    token.value = value
+    setAuthToken(value)
     try {
-      if (next) localStorage.setItem(KEY, JSON.stringify(next))
-      else localStorage.removeItem(KEY)
+      if (value) localStorage.setItem(TOKEN_KEY, value)
+      else localStorage.removeItem(TOKEN_KEY)
     } catch {
       /* storage unavailable: the session just will not survive a reload */
     }
   }
 
   async function login(email: string, password: string) {
-    const found = await usersApi.findByEmail(email.trim().toLowerCase())
-    if (!found || found.password !== password) throw new ApiError(401, 'Wrong email or password.')
-    setUser(toUser(found))
+    const res = await authApi.login(email.trim().toLowerCase(), password)
+    setToken(res.accessToken)
+    user.value = res.user
   }
 
+  // Register, then log straight in with the same password
   async function register(fullName: string, email: string, password: string) {
-    const cleanEmail = email.trim().toLowerCase()
-    if (await usersApi.findByEmail(cleanEmail)) {
-      throw new ApiError(409, 'An account with this email already exists.')
-    }
-    const created = await usersApi.create({
-      email: cleanEmail,
+    await authApi.register({
+      email: email.trim().toLowerCase(),
       password,
       fullName: fullName.trim(),
-      role: 'CUSTOMER',
     })
-    setUser(toUser(created))
+    await login(email, password)
   }
 
   function logout() {
-    setUser(null)
+    setToken(null)
+    user.value = null
   }
 
-  return { user, isLoggedIn, isAdmin, login, register, logout }
+  // On page load: a token was saved, so ask the API whose it is.
+  // An expired or edited token gets 401, and we log out.
+  async function restore() {
+    if (!token.value || user.value) return
+    try {
+      user.value = await authApi.me()
+    } catch {
+      logout()
+    }
+  }
+
+  // Any 401 on a request that carried our token (for example after the 1-hour expiry)
+  setUnauthorizedHandler(logout)
+
+  return { token, user, isLoggedIn, isAdmin, isCustomer, login, register, logout, restore }
 })

@@ -1,0 +1,7 @@
+# M2: Why did you choose this relation (1-N or N-N) between two of your entities?
+
+**ORDER and PRODUCT are N-N, built with ORDER_ITEM.** One order can contain many products (a bouquet, two stems and a vase), and one product appears in many orders, so neither side can hold a single foreign key to the other. A database cannot store a list of foreign keys in one column, so the relation becomes a table in the middle: ORDER_ITEM has an `orderId` and a `productId`, and each row is one line of one order. I made it an explicit model, not Prisma's hidden many-to-many table, because the relation carries data of its own: `quantity`, `unitPrice` (the price on the day of the order, so a later price change does not rewrite old orders), and the customisation (wrapping, ribbon, card, note). Prisma's implicit many-to-many has no room for those columns.
+
+**USER and ORDER are 1-N.** One customer places many orders over time, but every order belongs to exactly one customer, so the foreign key `userId` sits on the "many" side (ORDER). It is required, and it is set to Restrict: a user who still has orders cannot be deleted (409), because the shop needs its order history. This is also what makes the week 8 ownership check possible: `GET /orders/my-orders` can filter by the logged-in `userId`, and a customer can be refused (403) when an order's `userId` is not theirs.
+
+**Why not N-N for USER and ORDER?** An order placed by two customers at once would not match the business: one person pays, picks up or receives it, and sees it in their history.

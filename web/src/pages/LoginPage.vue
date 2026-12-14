@@ -77,7 +77,7 @@ function switchMode(next: 'login' | 'register') {
       </template>
     </p>
     <p class="hint">
-      Demo accounts (mock API): customer@flower.test / customer123, admin@flower.test / admin123
+      Demo accounts (seed): customer@flower.test / customer123, admin@flower.test / admin123
     </p>
   </section>
 </template>

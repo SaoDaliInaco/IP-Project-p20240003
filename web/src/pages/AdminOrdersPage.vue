@@ -17,6 +17,7 @@ const NEXT: Partial<Record<OrderStatus, OrderStatus>> = {
   PREPARING: 'READY',
   READY: 'COMPLETED',
 }
+const canCancel = (s: OrderStatus) => s === 'PENDING' || s === 'PREPARING'
 const nameOf = (id: number) => products.byId(id)?.name ?? `Product #${id}`
 
 function load() {
@@ -55,6 +56,14 @@ async function advance(id: number, next: OrderStatus) {
           @click="advance(o.id, NEXT[o.status]!)"
         >
           Mark as {{ NEXT[o.status] }}
+        </button>
+        <button
+          v-if="canCancel(o.status)"
+          class="btn btn-ghost"
+          type="button"
+          @click="advance(o.id, 'CANCELLED')"
+        >
+          Cancel
         </button>
       </OrderCard>
     </div>

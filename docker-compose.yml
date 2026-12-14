@@ -1,4 +1,8 @@
-# PostgreSQL for the NestJS/Prisma API (used from week 7). Not needed for M1.
+# PostgreSQL for the NestJS/Prisma API (M2, week 7): docker compose up -d
+# It creates two databases: flower_shop (your data) and flower_shop_test (used by npm run test:e2e).
+# The init script only runs the FIRST time the volume is created. If flower_shop_test is missing:
+#   docker compose exec db psql -U flower -d flower_shop -c "CREATE DATABASE flower_shop_test;"
+# Only one PostgreSQL container can use port 5432: stop the other course projects first.
 services:
   db:
     image: postgres:16
@@ -10,5 +14,6 @@ services:
       - '5432:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./api/docker/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
 volumes:
   pgdata:

@@ -1,5 +1,5 @@
 {
-  "name": "frontend",
+  "name": "petal-web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -15,7 +15,6 @@
     "lint:oxlint": "oxlint . --fix",
     "lint:eslint": "eslint . --fix --cache",
     "format": "prettier --write --experimental-cli src/",
-    "api": "json-server --watch db.json --port 3000",
     "check": "npm run type-check && npm run lint:eslint"
   },
   "dependencies": {
@@ -38,7 +37,6 @@
     "eslint-plugin-vue": "~10.11.0",
     "jiti": "^2.7.0",
     "jsdom": "^30.0.1",
-    "json-server": "^0.17.4",
     "npm-run-all2": "^9.0.3",
     "oxlint": "~1.82.0",
     "prettier": "3.9.6",

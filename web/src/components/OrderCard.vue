@@ -13,6 +13,7 @@ defineProps<{ order: Order; nameOf: (productId: number) => string }>()
     <p class="muted small">
       {{ order.deliveryMethod === 'PICKUP' ? 'Pickup' : 'Delivery' }} ·
       {{ new Date(order.scheduledTime).toLocaleString() }}
+      <template v-if="order.deliveryAddress"> · {{ order.deliveryAddress }}</template>
     </p>
     <ul class="items">
       <li v-for="item in order.orderItems ?? []" :key="item.id">

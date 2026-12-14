@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ordersApi } from '../api/orders'
-import type { CartLine, LoadStatus, NewOrderInput, Order, OrderStatus } from '../types'
+import type { LoadStatus, NewOrderInput, Order, OrderStatus } from '../types'
 
 function messageOf(e: unknown) {
   return e instanceof Error ? e.message : 'Something went wrong.'
@@ -24,17 +24,12 @@ export const useOrdersStore = defineStore('orders', () => {
     }
   }
 
-  // Mock API: the client filters by userId. The real API must check ownership on the server (week 7).
-  const fetchMine = (userId: number) => load(() => ordersApi.listForUser(userId))
+  // The server decides whose orders these are (from the token): no userId is sent.
+  const fetchMine = () => load(() => ordersApi.listMine())
   const fetchAll = () => load(() => ordersApi.listAll())
 
-  async function place(input: NewOrderInput, lines: CartLine[]) {
-    const order = await ordersApi.create(input)
-    for (const line of lines) {
-      await ordersApi.createItem({ ...line, orderId: order.id })
-    }
-    return order
-  }
+  // One request: the order and all its lines are created together (or not at all)
+  const place = (input: NewOrderInput) => ordersApi.create(input)
 
   async function setStatus(id: number, next: OrderStatus) {
     const updated = await ordersApi.setStatus(id, next)
@@ -42,5 +37,11 @@ export const useOrdersStore = defineStore('orders', () => {
     if (target) target.status = updated.status
   }
 
-  return { orders, status, error, fetchMine, fetchAll, place, setStatus }
+  function reset() {
+    orders.value = []
+    status.value = 'idle'
+    error.value = null
+  }
+
+  return { orders, status, error, fetchMine, fetchAll, place, setStatus, reset }
 })

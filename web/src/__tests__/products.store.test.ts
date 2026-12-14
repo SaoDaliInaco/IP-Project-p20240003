@@ -36,6 +36,6 @@ describe('products store', () => {
     const store = useProductsStore()
     await store.fetchAll()
     expect(store.status).toBe('error')
-    expect(store.error).toContain('npm run api')
+    expect(store.error).toContain('Cannot reach the server')
   })
 })

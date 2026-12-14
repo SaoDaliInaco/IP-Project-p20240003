@@ -1,85 +1,127 @@
 # Open in VS Code with the "REST Client" extension and click "Send Request".
 # Start the API first (npm run start:dev) and seed the database (npx prisma db seed).
+# M3: send the three login requests first. Their tokens are reused below as
+# {{admin}}, {{sokha}} and {{mey}}.
 @api = http://localhost:3000
+@admin = Bearer {{loginAdmin.response.body.accessToken}}
+@sokha = Bearer {{loginSokha.response.body.accessToken}}
+@mey = Bearer {{loginMey.response.body.accessToken}}
 
-### ---------------------------------------------------------------- products
-### List the shop products (what the Vue shop page asks for)
-GET {{api}}/products?isAvailable=true
-
-### Filter and search
-GET {{api}}/products?category=BOUQUET&search=rose
-
-### One product
-GET {{api}}/products/3
-
-### Create a product
-POST {{api}}/products
+### ------------------------------------------------------------------- auth
+# @name loginAdmin
+POST {{api}}/auth/login
 Content-Type: application/json
 
-{
-  "name": "Orchid Pot",
-  "price": 12.5,
-  "category": "ADD_ON",
-  "materials": ["Orchid", "Ceramic pot"]
-}
+{ "email": "admin@flower.test", "password": "admin123" }
 
-### Invalid: expect 400 with one message per problem
-POST {{api}}/products
+### Sokha, a customer with orders 1, 2 and 4
+# @name loginSokha
+POST {{api}}/auth/login
 Content-Type: application/json
 
-{ "name": "A", "price": 0, "category": "TREE", "id": 99 }
+{ "email": "customer@flower.test", "password": "customer123" }
 
-### Change one field
-PATCH {{api}}/products/9
+### Mey, a customer with order 3
+# @name loginMey
+POST {{api}}/auth/login
 Content-Type: application/json
 
-{ "price": 1.75 }
+{ "email": "mey@flower.test", "password": "customer456" }
 
-### Delete a product nobody ordered: expect 204
-DELETE {{api}}/products/7
+### Wrong password: 401 "Invalid email or password" (the same text as an unknown email)
+POST {{api}}/auth/login
+Content-Type: application/json
 
-### Delete a product that is in an order: expect 409
-DELETE {{api}}/products/1
+{ "email": "customer@flower.test", "password": "wrong-guess" }
 
-### ------------------------------------------------------------------- users
-### List users (no password or hash in the answer)
-GET {{api}}/users
+### Who am I? (no passwordHash in the answer)
+GET {{api}}/auth/me
+Authorization: {{sokha}}
 
-### Register: expect 201, role CUSTOMER, email in lower case
-POST {{api}}/users
+### Without a token: 401
+GET {{api}}/auth/me
+
+### Register: 201, role CUSTOMER, email in lower case
+POST {{api}}/auth/register
 Content-Type: application/json
 
 { "email": "Lina@Flower.Test", "password": "lina-pass-1", "fullName": "Lina Heng" }
 
-### Same email again: expect 409
-POST {{api}}/users
-Content-Type: application/json
-
-{ "email": "lina@flower.test", "password": "another-pass-1", "fullName": "Lina Two" }
-
-### A client cannot choose its role: expect 400
-POST {{api}}/users
+### A client cannot choose its role: 400 (mass assignment)
+POST {{api}}/auth/register
 Content-Type: application/json
 
 { "email": "evil@flower.test", "password": "evil-pass-123", "fullName": "Evil", "role": "ADMIN" }
 
-### Delete a user who has orders: expect 409
-DELETE {{api}}/users/2
+### ---------------------------------------------------------------- products
+### Public: list the shop products (what the Vue shop page asks for)
+GET {{api}}/products?isAvailable=true
+
+### Public: filter and search
+GET {{api}}/products?category=BOUQUET&search=rose
+
+### SQL injection attempt: 200 and [] (the text is only compared, never run)
+GET {{api}}/products?search=%27%20OR%20%271%27%3D%271
+
+### Create a product without a token: 401
+POST {{api}}/products
+Content-Type: application/json
+
+{ "name": "Orchid Pot", "price": 12.5, "category": "ADD_ON" }
+
+### Create a product as a customer: 403
+POST {{api}}/products
+Authorization: {{sokha}}
+Content-Type: application/json
+
+{ "name": "Orchid Pot", "price": 12.5, "category": "ADD_ON" }
+
+### Create a product as the admin: 201
+POST {{api}}/products
+Authorization: {{admin}}
+Content-Type: application/json
+
+{ "name": "Orchid Pot", "price": 12.5, "category": "ADD_ON", "materials": ["Orchid", "Ceramic pot"] }
+
+### Change one field (admin)
+PATCH {{api}}/products/9
+Authorization: {{admin}}
+Content-Type: application/json
+
+{ "price": 1.75 }
+
+### Delete a product that is in an order: 409 (hide it with isAvailable=false)
+DELETE {{api}}/products/1
+Authorization: {{admin}}
 
 ### ------------------------------------------------------------------ orders
-### All orders with their items, earliest scheduled first
+### My orders (Sokha sees 1, 2 and 4 only)
+GET {{api}}/orders/my-orders
+Authorization: {{sokha}}
+
+### My own order: 200
+GET {{api}}/orders/4
+Authorization: {{sokha}}
+
+### IDOR attempt: Sokha asks for Mey's order 3: 403
+GET {{api}}/orders/3
+Authorization: {{sokha}}
+
+### All orders: admin only (403 for a customer)
 GET {{api}}/orders
+Authorization: {{sokha}}
 
-### Orders of one customer
-GET {{api}}/orders?userId=2
+### All orders as the admin, filtered
+GET {{api}}/orders?status=PENDING
+Authorization: {{admin}}
 
-### Place an order: expect 201 and a totalPrice calculated by the server
+### Place an order: 201, it belongs to the caller, totalPrice calculated by the server
 # bouquet 24.00 + navy ribbon 1.50 + premium card 2.50 = 28.00 x 2, plus a stem 3.00 x 3 = 65.00
 POST {{api}}/orders
+Authorization: {{sokha}}
 Content-Type: application/json
 
 {
-  "userId": 2,
   "deliveryMethod": "DELIVERY",
   "deliveryAddress": "12 Street 240, Phnom Penh",
   "scheduledTime": "{{$datetime iso8601 3 d}}",
@@ -89,40 +131,70 @@ Content-Type: application/json
   ]
 }
 
-### A client cannot send its own price: expect 400
+### Ordering for someone else (userId in the body): 400
 POST {{api}}/orders
+Authorization: {{sokha}}
 Content-Type: application/json
 
 {
-  "userId": 2,
+  "userId": 3,
   "deliveryMethod": "PICKUP",
   "scheduledTime": "{{$datetime iso8601 3 d}}",
-  "totalPrice": 1,
   "items": [{ "productId": 1, "quantity": 1 }]
 }
 
-### Unknown product: expect 404 and no order created
-POST {{api}}/orders
-Content-Type: application/json
-
-{
-  "userId": 2,
-  "deliveryMethod": "PICKUP",
-  "scheduledTime": "{{$datetime iso8601 3 d}}",
-  "items": [{ "productId": 99, "quantity": 1 }]
-}
-
-### Admin moves order 4 forward: PENDING to PREPARING (200)
+### A customer cannot move an order forward: 403
 PATCH {{api}}/orders/4
+Authorization: {{sokha}}
 Content-Type: application/json
 
 { "status": "PREPARING" }
 
-### Skipping a step: expect 409 (PREPARING cannot become COMPLETED)
+### Admin moves order 4 forward: PENDING to PREPARING (200)
 PATCH {{api}}/orders/4
+Authorization: {{admin}}
 Content-Type: application/json
 
-{ "status": "COMPLETED" }
+{ "status": "PREPARING" }
 
-### Delete an order: expect 204, its items go too
+### The owner may cancel it: 200
+PATCH {{api}}/orders/4
+Authorization: {{sokha}}
+Content-Type: application/json
+
+{ "status": "CANCELLED" }
+
+### Delete an order: admin only, 204, its items go too
 DELETE {{api}}/orders/1
+Authorization: {{admin}}
+
+### ------------------------------------------------------------------- users
+### List users: admin only
+GET {{api}}/users
+Authorization: {{admin}}
+
+### My own account: 200. Someone else's (GET /users/3): 403
+GET {{api}}/users/2
+Authorization: {{sokha}}
+
+### Change my name
+PATCH {{api}}/users/2
+Authorization: {{sokha}}
+Content-Type: application/json
+
+{ "fullName": "Sokha C." }
+
+### Delete a user who has orders: 409
+DELETE {{api}}/users/2
+Authorization: {{admin}}
+
+### ---------------------------------------------------------------- security
+### Send this 6 times in a minute: the 6th answer is 429 Too Many Requests
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "mey@flower.test", "password": "guess" }
+
+### CORS: no Access-Control-Allow-Origin header comes back for another origin
+GET {{api}}/products
+Origin: https://evil.example

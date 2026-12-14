@@ -14,6 +14,6 @@ const route = useRoute()
     <RouterView />
   </main>
   <footer class="site-footer">
-    Lacey Studio · handmade flowers for Cambodian markets · M1 frontend prototype
+    Lacey Studio · handmade flowers for Cambodian markets · M3 integrated app
   </footer>
 </template>

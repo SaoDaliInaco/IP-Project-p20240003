@@ -13,11 +13,6 @@ export interface User {
   createdAt: string
 }
 
-/** Mock API only: json-server stores a plain password. The real NestJS API (week 7) hashes it with Argon2. */
-export interface DbUser extends User {
-  password: string
-}
-
 export interface Product {
   id: number
   name: string
@@ -46,6 +41,7 @@ export interface Order {
   userId: number
   status: OrderStatus
   deliveryMethod: DeliveryMethod
+  deliveryAddress: string | null
   scheduledTime: string
   totalPrice: number
   createdAt: string
@@ -62,10 +58,23 @@ export interface CartLine {
   customNote: string
 }
 
-export type NewOrderInput = Pick<
-  Order,
-  'userId' | 'deliveryMethod' | 'scheduledTime' | 'totalPrice'
->
+/** One line as POST /orders expects it. Customisation only for bouquets; no unitPrice. */
+export interface NewOrderItem {
+  productId: number
+  quantity: number
+  wrappingColor?: string
+  ribbonColor?: string
+  cardType?: CardType
+  customNote?: string
+}
+
+/** POST /orders body. No userId, status or prices: the server sets them. */
+export interface NewOrderInput {
+  deliveryMethod: DeliveryMethod
+  deliveryAddress?: string
+  scheduledTime: string // full ISO 8601
+  items: NewOrderItem[]
+}
 
 export const CATEGORY_LABELS: Record<Category, string> = {
   BOUQUET: 'Bouquets',
@@ -74,6 +83,7 @@ export const CATEGORY_LABELS: Record<Category, string> = {
 }
 export const WRAPPING_COLORS = ['Blush', 'Cream', 'Kraft', 'Lavender'] as const
 export const RIBBON_COLORS = ['None', 'Pink', 'White', 'Navy'] as const
+// The same prices as api/src/orders/pricing.ts. The cart shows them; the server recalculates.
 export const CARD_PRICES: Record<CardType, number> = { NONE: 0, STANDARD: 1, PREMIUM: 2.5 }
 export const RIBBON_PRICE = 1.5
 export const NOTE_MAX = 250

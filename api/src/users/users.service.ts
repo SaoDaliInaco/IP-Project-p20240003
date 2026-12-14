@@ -7,6 +7,8 @@ import argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
+import type { AuthUser } from '../auth/auth-user.js';
+import { assertOwnerOrAdmin } from '../auth/roles.js';
 
 // What the API may show about a user. passwordHash is left out on purpose:
 // it never leaves the server, not even hashed.
@@ -40,6 +42,13 @@ export class UsersService {
     return user;
   }
 
+  // GET /users/:id: 404 if it does not exist, then 403 if it is someone else
+  async findOneFor(id: number, caller: AuthUser) {
+    const user = await this.findOne(id);
+    assertOwnerOrAdmin(caller, id, 'You can only see your own account');
+    return user;
+  }
+
   async create(dto: CreateUserDto) {
     const email = normalise(dto.email);
     await this.assertEmailFree(email);
@@ -54,8 +63,9 @@ export class UsersService {
     });
   }
 
-  async update(id: number, dto: UpdateUserDto) {
+  async update(id: number, dto: UpdateUserDto, caller: AuthUser) {
     await this.findOne(id);
+    assertOwnerOrAdmin(caller, id, 'You can only change your own account');
     const email = dto.email === undefined ? undefined : normalise(dto.email);
     if (email !== undefined) await this.assertEmailFree(email, id);
     return this.prisma.user.update({
